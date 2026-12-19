@@ -1,0 +1,35 @@
+
+{
+  "name": "ma-skeleton-run",
+  "version": "1.0.0",
+  "description": "M.A SKELETON RUN",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.ma.skeletonrun",
+    "productName": "M.A SKELETON RUN",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "game.html"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

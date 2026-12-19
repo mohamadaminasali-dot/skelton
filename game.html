@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M.A SKELETON RUN</title>
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0}
+body{background:#f7f7f7;color:#535353;font-family:Arial,sans-serif;overflow:hidden}
+#game{position:fixed;inset:0;display:block;width:100vw;height:100vh;margin:0;image-rendering:pixelated}
+#info{position:fixed;z-index:2;top:20px;left:50%;transform:translateX(-50%);width:calc(100vw - 48px);display:flex;justify-content:space-between;font-size:clamp(14px,1.5vw,22px);font-weight:bold;direction:ltr;pointer-events:none}
+#title{position:fixed;z-index:2;top:16px;left:50%;transform:translateX(-50%);font-weight:bold;font-size:clamp(15px,1.7vw,24px);letter-spacing:2px;direction:ltr;white-space:nowrap;pointer-events:none}
+#message{position:fixed;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;font-size:clamp(18px,2.2vw,30px);font-weight:bold;direction:ltr}
+#message small{font-size:clamp(12px,1.2vw,17px);display:block;margin-top:12px}
+#restart{position:fixed;z-index:3;top:58%;left:50%;transform:translateX(-50%);display:none;padding:12px 28px;border:2px solid #777;background:rgba(255,255,255,.12);color:inherit;cursor:pointer;font-size:clamp(14px,1.3vw,18px)}
+</style>
+</head>
+<body>
+<div id="title">M.A SKELETON RUN</div>
+<div id="info"><span id="score">HI 00000&nbsp;&nbsp; 00000</span><span id="speed">SPEED 1</span></div>
+<div id="message">PRESS SPACE TO START<small>SPACE / ↑ = JUMP &nbsp; | &nbsp; ↓ = DUCK</small></div>
+<button id="restart">↻ دوباره بازی کن</button>
+<canvas id="game" width="1000" height="300"></canvas>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+function resizeGameCanvas(){
+ const dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+ canvas.width=Math.round(window.innerWidth*dpr);
+ canvas.height=Math.round(window.innerHeight*dpr);
+ ctx.setTransform(canvas.width/1000,0,0,canvas.height/300,0,0);
+}
+window.addEventListener("resize",resizeGameCanvas);
+resizeGameCanvas();
+const scoreText=document.getElementById("score");
+const speedText=document.getElementById("speed");
+const message=document.getElementById("message");
+const restart=document.getElementById("restart");
+let running=false,dead=false,score=0;
+let high=Number(localStorage.getItem("maSkeletonRecord")||0);
+let speed=6,frame=0,ground=240,obstacles=[],clouds=[];
+let night=false,nightTimer=0;
+let player={x:100,y:ground-48,w:36,h:48,vy:0,jumping:false,duck:false};
+
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function drawSkeleton(x,y,duck=false){
+ ctx.save();ctx.translate(Math.round(x),Math.round(y));
+ const main=night?"#f1f1f1":"#171717";
+ const detail=night?"#c9c9c9":"#353535";
+ const eye=night?"#333333":"#eeeeee";
+ const bone=night?"#dddddd":"#252525";
+ rect(10,0,19,18,main);rect(13,3,4,5,eye);rect(22,3,4,5,eye);
+ rect(16,12,8,2,detail);rect(8,4,2,10,bone);rect(29,4,2,10,bone);
+ rect(17,18,6,5,bone);rect(12,23,14,13,main);
+ rect(15,25,8,8,detail);rect(13,27,12,2,bone);
+ rect(5,22,7,5,main);rect(2,25,5,12,bone);
+ rect(27,22,7,5,main);rect(32,25,5,12,bone);
+ if(duck){rect(9,35,12,6,main);rect(20,35,12,6,bone);rect(5,41,14,6,main);rect(25,41,13,6,main)}
+ else{let step=running?Math.sin(frame*.22)*5:0;rect(12,35,6,10,main);rect(21,35,6,10,bone);rect(9,44+step,8,5,main);rect(23,44-step,8,5,main)}
+ ctx.restore();
+}
+function drawCactus(o){
+ const x=Math.round(o.x),base=ground;
+ // سایه و تنه‌ی مکعبی کاکتوس
+ ctx.fillStyle="#245b25";ctx.fillRect(x+3,base-39,27,39);
+ ctx.fillStyle="#319b36";ctx.fillRect(x+7,base-43,19,43);
+ ctx.fillStyle="#48bd45";ctx.fillRect(x+8,base-42,5,39);
+ // بازوهای مکعبی
+ ctx.fillStyle="#319b36";
+ ctx.fillRect(x-5,base-29,12,8);ctx.fillRect(x-5,base-29,7,17);
+ ctx.fillRect(x+25,base-23,12,8);ctx.fillRect(x+30,base-23,7,15);
+ // تیغ‌های روشن و پیکسلی
+ ctx.fillStyle="#e6f3c8";
+ for(let sy=base-37;sy<base-5;sy+=10){
+  ctx.fillRect(x+5,sy,3,2);ctx.fillRect(x+25,sy+4,3,2);
+ }
+ ctx.fillRect(x+1,base-26,3,2);ctx.fillRect(x+33,base-19,3,2);
+}
+// پرنده‌ی بازی: ویتر سه‌سر ماینکرفت
+function drawBird(o){
+ const x=Math.round(o.x),y=Math.round(o.y);
+ const flap=Math.sin(frame*.16)*5;
+ ctx.save();
+ ctx.translate(x+30,y+18);
+ // body and tail
+ ctx.fillStyle="#11182c";
+ ctx.fillRect(-12,2,27,14);
+ ctx.fillStyle="#26345b";
+ ctx.fillRect(-7,5,18,8);
+ ctx.fillStyle="#161b35";
+ ctx.fillRect(12,6,24,5);
+ ctx.fillRect(32,4,13,4);
+ ctx.fillRect(43,1,8,4);
+ // long blue wings, animated as broad angular pixel shapes
+ ctx.fillStyle="#10152b";
+ ctx.beginPath();
+ ctx.moveTo(-8,5);ctx.lineTo(-37,-7+flap);ctx.lineTo(-58,-28+flap);
+ ctx.lineTo(-48,-31+flap);ctx.lineTo(-20,-14+flap);ctx.lineTo(1,-2);
+ ctx.closePath();ctx.fill();
+ ctx.fillStyle="#174baf";
+ ctx.beginPath();
+ ctx.moveTo(-12,2);ctx.lineTo(-39,-8+flap);ctx.lineTo(-54,-25+flap);
+ ctx.lineTo(-31,-17+flap);ctx.lineTo(-9,-3);
+ ctx.closePath();ctx.fill();
+ ctx.fillStyle="#3679ed";
+ ctx.beginPath();
+ ctx.moveTo(-35,-10+flap);ctx.lineTo(-53,-25+flap);ctx.lineTo(-31,-17+flap);
+ ctx.closePath();ctx.fill();
+
+ ctx.fillStyle="#10152b";
+ ctx.beginPath();
+ ctx.moveTo(4,4);ctx.lineTo(30,-10-flap);ctx.lineTo(61,-39-flap);
+ ctx.lineTo(67,-31-flap);ctx.lineTo(43,-2-flap);ctx.lineTo(17,11);
+ ctx.closePath();ctx.fill();
+ ctx.fillStyle="#174baf";
+ ctx.beginPath();
+ ctx.moveTo(7,2);ctx.lineTo(33,-10-flap);ctx.lineTo(60,-35-flap);
+ ctx.lineTo(42,-5-flap);ctx.lineTo(15,8);
+ ctx.closePath();ctx.fill();
+ ctx.fillStyle="#3679ed";
+ ctx.beginPath();
+ ctx.moveTo(33,-10-flap);ctx.lineTo(60,-35-flap);ctx.lineTo(42,-5-flap);
+ ctx.closePath();ctx.fill();
+
+ // head with vivid green eyes
+ ctx.fillStyle="#10162b";ctx.fillRect(-18,-1,19,17);
+ ctx.fillStyle="#26345b";ctx.fillRect(-16,1,15,12);
+ ctx.fillStyle="#38ed38";ctx.fillRect(-13,4,5,5);
+ ctx.fillRect(-1,4,5,5);
+ // small blocky legs
+ ctx.fillStyle="#171c35";ctx.fillRect(-5,14,5,8);ctx.fillRect(8,14,5,8);
+ ctx.fillStyle="#273b77";ctx.fillRect(-7,20,8,3);ctx.fillRect(7,20,8,3);
+ ctx.restore();
+}
+function drawGround(){
+ // Minecraft-style grass block surface and dirt layers
+ ctx.fillStyle=night?"#263d28":"#398b32";
+ ctx.fillRect(0,ground,1000,60);
+ ctx.fillStyle=night?"#31552d":"#55b83c";
+ ctx.fillRect(0,ground,1000,7);
+ // pixel grass tufts
+ for(let i=0;i<28;i++){
+  const gx=(i*47-(frame*speed*.55)%47);
+  ctx.fillStyle=night?"#426b36":"#75ce49";
+  ctx.fillRect(gx,ground-3,5,3);
+  ctx.fillRect(gx+3,ground-6,3,4);
+ }
+ ctx.fillStyle=night?"#493b2a":"#80512e";
+ ctx.fillRect(0,ground+7,1000,53);
+ // block seams and scattered dirt pixels
+ for(let i=0;i<20;i++){
+  const bx=(i*73-(frame*speed*.25)%73);
+  ctx.fillStyle=night?"#59452f":"#99643a";
+  ctx.fillRect(bx,ground+19+(i%3)*9,13,3);
+  ctx.fillStyle=night?"#342f28":"#68452d";
+  ctx.fillRect(bx+25,ground+32,5,4);
+ }
+}
+function drawClouds(){
+ ctx.fillStyle=night?"#263b61":"#ffffff";
+ clouds.forEach(c=>{
+  const x=Math.round(c.x),y=Math.round(c.y);
+  // squared, pixelated cloud
+  ctx.fillRect(x,y,52,12);
+  ctx.fillRect(x+9,y-9,16,10);
+  ctx.fillRect(x+25,y-14,17,15);
+  ctx.fillRect(x+42,y-7,15,8);
+ });
+}
+function drawSky(){
+ ctx.fillStyle=night?"#07152f":"#65b8ef";
+ ctx.fillRect(0,0,1000,300);
+ if(night){
+  // square white moon
+  ctx.fillStyle="#f4f5ff";
+  ctx.fillRect(835,38,34,34);
+  ctx.fillStyle="#d9e2f7";
+  ctx.fillRect(843,30,18,8);ctx.fillRect(869,46,7,18);
+  // a few pixel stars
+  ctx.fillStyle="#e8efff";
+  for(let i=0;i<22;i++){
+   const sx=(i*137+43)%990,sy=18+(i*53)%135;
+   ctx.fillRect(sx,sy,3,3);
+  }
+ }else{
+  // square sun
+  ctx.fillStyle="#ffe36b";ctx.fillRect(830,35,42,42);
+  ctx.fillStyle="#fff09a";ctx.fillRect(837,29,28,6);ctx.fillRect(837,77,28,6);
+ }
+}
+function spawnObstacle(){
+ let bird=Math.random()<.23&&score>400;
+ obstacles.push({x:1020,y:bird?ground-65:ground,w:bird?72:37,h:bird?48:43,bird});
+}
+function jump(){
+ if(!running){startGame();return}
+ if(!player.jumping&&!dead){player.vy=-12.5;player.jumping=true}
+}
+function startGame(){if(dead)return;running=true;message.style.display="none";restart.style.display="none"}
+function reset(){
+ score=0;speed=6;frame=0;obstacles=[];player.y=ground-48;player.vy=0;
+ player.jumping=false;player.duck=false;dead=false;running=true;night=false;nightTimer=0;
+ message.style.display="none";restart.style.display="none";
+}
+function gameOver(){
+ running=false;dead=true;high=Math.max(high,Math.floor(score));
+ localStorage.setItem("maSkeletonRecord",high);
+ message.innerHTML="GAME OVER<small>امتیاز: "+Math.floor(score)+"</small>";
+ message.style.display="block";restart.style.display="block";
+}
+function collision(a,b){
+ return a.x+5<b.x+b.w-5&&a.x+a.w-5>b.x+5&&a.y+5<b.y+b.h&&a.y+a.h-3>b.y;
+}
+function draw(){
+ drawSky();
+ drawClouds();
+ drawGround();
+ obstacles.forEach(o=>{if(o.bird)drawBird(o);else drawCactus(o)});
+ drawSkeleton(player.x,player.y,player.duck);
+ scoreText.innerHTML="HI "+String(high).padStart(5,"0")+"&nbsp;&nbsp; "+String(Math.floor(score)).padStart(5,"0");
+ speedText.innerText="SPEED "+(speed/6).toFixed(1);
+}
+function update(){
+ if(running){
+  frame++;score+=.15*speed/6;speed=Math.min(13,6+score/600);
+  nightTimer++;if(nightTimer>1100){night=!night;nightTimer=0}
+  if(frame%90===0)spawnObstacle();
+  clouds.forEach(c=>{c.x-=speed*.35;if(c.x<-60)c.x=1050});
+  obstacles.forEach(o=>o.x-=speed);obstacles=obstacles.filter(o=>o.x>-80);
+  if(player.jumping){player.vy+=.6;player.y+=player.vy;if(player.y>=ground-48){player.y=ground-48;player.vy=0;player.jumping=false}}
+  player.h=player.duck?30:48;
+  if(player.duck&&!player.jumping)player.y=ground-30;else if(!player.jumping)player.y=ground-48;
+  for(const o of obstacles){
+   const box=o.bird?{x:o.x-5,y:o.y-25,w:72,h:48}:{x:o.x,y:o.y-o.h,w:o.w,h:o.h};
+   if(collision({x:player.x,y:player.y,w:36,h:player.h},box)){gameOver();break}
+  }
+ }
+ draw();requestAnimationFrame(update);
+}
+for(let i=0;i<6;i++)clouds.push({x:i*190+30,y:40+Math.random()*90});
+document.addEventListener("keydown",e=>{
+ if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();
+ if(e.code==="Space"||e.code==="ArrowUp"){if(!dead)jump()}
+ if(e.code==="ArrowDown"&&running&&!player.jumping)player.duck=true;
+ if(e.code==="Enter"&&dead)reset();
+});
+document.addEventListener("keyup",e=>{if(e.code==="ArrowDown")player.duck=false});
+canvas.addEventListener("pointerdown",()=>{if(!dead)jump()});
+restart.addEventListener("click",reset);
+update();
+</script>
+</body>
+</html>
